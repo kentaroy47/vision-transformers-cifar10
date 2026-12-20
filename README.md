@@ -41,6 +41,8 @@ Please use this citation format if you use this in your research.
 
 * Add Dynamic Tanh ViT (2025/6)
 
+* Added 95–97%+ from-scratch Pure ViT recipe (`train_vit95.py`, `models/vit_pure.py`, zero convolutions): **95.3%** Strict Vanilla ViT & **97.3%** Mixed 2D RoPE ViT on CIFAR-10, and **84.6%** on CIFAR-100 (2026/12)
+
 # Usage example
 `pip install -r requirements.txt` # install dependencies
 
@@ -68,6 +70,26 @@ Please use this citation format if you use this in your research.
 
 `python train_cifar10.py --net res18` # resnet18+randaug
 
+### High-accuracy Pure ViT from scratch (`train_vit95.py`, zero convolutions, no pretraining, no TTA)
+Requires PyTorch 2.0+ (uses built-in FlashAttention via `F.scaled_dot_product_attention`; no external `flash-attn` needed). Add `--wandb` to log directly to Weights & Biases (`--wandb_project cifar-challenge`).
+
+```bash
+# CIFAR-10 (300 epochs, single-crop FP32 Top-1)
+python train_vit95.py --preset vanilla_p4 --compile                      # 95.3% (Strict Vanilla ViT, patch=4, abs pos, mean pool, 11.9M)
+python train_vit95.py --preset ropemix_p4 --compile                      # 96.8% (Pure ViT + Mixed 2D RoPE + SeqPool, patch=4, 11.9M)
+python train_vit95.py --preset ropemix_p2 --compile                      # 97.3% (Pure ViT + Mixed 2D RoPE + SeqPool, patch=2, 5.3M)
+
+# CIFAR-100 (300 epochs, single-crop FP32 Top-1)
+python train_vit95.py --preset vanilla_p4 --dataset cifar100 --compile   # 79.2% (Strict Vanilla ViT, patch=4, 11.9M)
+python train_vit95.py --preset ropemix_p4 --dataset cifar100 --compile   # 82.3% (Pure ViT + Mixed 2D RoPE + SeqPool, patch=4, 11.9M)
+python train_vit95.py --preset ropemix_p2 --dataset cifar100 --compile   # 84.6% (Pure ViT + Mixed 2D RoPE + SeqPool, patch=2, 5.3M)
+```
+
+Key recipe upgrades over the legacy `train_cifar10.py` ViT baseline (80–89%):
+* **Optimization**: `AdamW` (`lr=1e-3`, `wd=0.05` decoupled from 1D/position params), `bs=128`, 15-epoch linear warmup + step-level cosine decay, grad clip (`1.0`), **SAM (`rho=0.05`)**, and long-horizon **EMA (`decay=0.9997`)**.
+* **Augmentation & Regularization**: `RandomCrop(32, pad=4, reflect)` + `HFlip` + `AutoAugment(CIFAR10)` + `RandomErasing(0.1)` + `Mixup(0.8)/CutMix(1.0)` (`p=0.8`) + `LabelSmoothing(0.1)` + `DropPath(0.05)` + **20-epoch Mixup/CutMix cooldown** at the end of training.
+* **Pure ViT Architecture & Init (`models/vit_pure.py`, 0 conv layers)**: Fan-in `patch_proj` initialization (`std = patch_dim^-0.5`), `trunc_normal_(0.02)` embeddings, depth-scaled residuals, `mlp_ratio=3.0`, and optional **Learnable Mixed 2D RoPE** (Heo et al., ECCV 2024) + **SeqPool** + **LayerScale**.
+
 # Results..
 
 | CIFAR10 | Accuracy | Train Log |
@@ -76,6 +98,10 @@ Please use this citation format if you use this in your research.
 | ViT patch=4 Epoch@200 |    80%   | [Log](https://wandb.ai/arutema47/cifar10-challange/reports/Untitled-Report--VmlldzoxNjU3MTU2?accessToken=3y3ib62e8b9ed2m2zb22dze8955fwuhljl5l4po1d5a3u9b7yzek1tz7a0d4i57r) |
 | ViT patch=4 Epoch@500 |    85%   | [Log](https://api.wandb.ai/links/arutema47/wrfsfmlo) |
 | ViT patch=4 Epoch@1000 |    89%   | [Log](https://api.wandb.ai/links/arutema47/sr9eph7v) |
+| **Pure ViT patch=4 (`vanilla_p4`, 300 ep, 11.9M)** | **95.3%** (EMA 95.25%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/zirdi1zn) |
+| **Pure ViT patch=2 (`vanilla_p2`, 300 ep, 5.3M)** | **93.4%** (EMA 93.34%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/5ke13jn9) |
+| **Pure ViT patch=4 + Mixed 2D RoPE (`ropemix_p4`, 300 ep, 11.9M)** | **96.8%** (EMA 96.76%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/usmmi7ic) |
+| **Pure ViT patch=2 + Mixed 2D RoPE (`ropemix_p2`, 300 ep, 5.3M)** | **97.3%** (EMA 97.23%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/o9fzayhk) |
 | ViT patch=8 |    30%   | |
 | ViT small  | 80% | |
 | DyT |    74%   | [Log](https://api.wandb.ai/links/arutema47/9lsyl4u0) |
@@ -91,6 +117,9 @@ Please use this citation format if you use this in your research.
 | CIFAR100 | Accuracy | Train Log |
 |:-----------:|:--------:|:--------:|
 | ViT patch=4 Epoch@200 |    52%   | [Log](https://api.wandb.ai/links/arutema47/f8mz3mpk) |
+| **Pure ViT patch=4 (`vanilla_p4`, 300 ep, 11.9M)** | **79.2%** (EMA 79.02%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/i046km5k) |
+| **Pure ViT patch=4 + Mixed 2D RoPE (`ropemix_p4`, 300 ep, 11.9M)** | **82.3%** (EMA 82.16%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/94s0krjl) |
+| **Pure ViT patch=2 + Mixed 2D RoPE (`ropemix_p2`, 300 ep, 5.3M)** | **84.6%** (EMA 84.42%) | [Log](https://wandb.ai/arutema47/cifar-challenge/runs/pnfyhw0x) |
 | resnet18+randaug |    71%   | [Log](https://wandb.ai/arutema47/cifar-challenge/reports/Res18-CIFAR100--VmlldzoxMjUwNzU3Mg?accessToken=fw9ojmpfuqrrxjers2duixssezqifaonvbmf8x3ynieldw3auh53ax992g0z6cx3) |
 
 

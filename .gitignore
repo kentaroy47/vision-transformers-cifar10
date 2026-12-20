@@ -13,6 +13,7 @@ checkpoint/
 wandb/
 log/
 exported_models/
+runs/
 
 # Distribution / packaging
 .Python
